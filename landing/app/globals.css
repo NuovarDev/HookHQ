@@ -25,6 +25,7 @@ html,
 body {
   margin: 0;
   min-height: 100%;
+  overscroll-behavior-y: none;
   background: var(--bg);
   color: var(--fg);
   font-family: "Avenir Next", "Segoe UI", sans-serif;
@@ -230,6 +231,10 @@ a {
   width: calc(100% - 6rem);
 }
 
+.route-lines-mobile {
+  display: none;
+}
+
 .route-lines path {
   fill: none;
   stroke: rgba(142, 211, 195, 0.56);
@@ -243,6 +248,40 @@ a {
   stroke: #ef6a72;
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
+}
+
+.route-alert-overlay {
+  height: 52px;
+  left: 50%;
+  overflow: visible;
+  pointer-events: none;
+  position: absolute;
+  top: calc(50% + 5.5rem);
+  transform: translateX(-50%);
+  width: 190px;
+  z-index: 2;
+}
+
+.route-alert-overlay-content {
+  opacity: 0;
+}
+
+.route-alert-overlay rect {
+  fill: rgba(20, 22, 23, 0.98);
+  stroke: rgba(255, 98, 109, 0.58);
+  stroke-width: 1.5;
+}
+
+.route-alert-overlay circle {
+  fill: #ff626d;
+  filter: drop-shadow(0 0 0.35rem rgba(255, 98, 109, 0.92));
+}
+
+.route-alert-overlay text {
+  fill: #ffc3c7;
+  font-family: var(--font-sans), sans-serif;
+  font-size: 16px;
+  font-weight: 500;
 }
 
 .route-event {
@@ -294,17 +333,6 @@ a {
   z-index: 1;
 }
 
-.route-hub::after {
-  animation: route-hub-failure 28s linear infinite;
-  border: 1px solid rgba(255, 98, 109, 0.72);
-  border-radius: inherit;
-  content: "";
-  inset: -0.55rem;
-  opacity: 0;
-  pointer-events: none;
-  position: absolute;
-}
-
 .route-destinations {
   display: grid;
   gap: 1.25rem;
@@ -313,40 +341,6 @@ a {
 
 .route-destinations .route-node {
   min-width: 10.75rem;
-}
-
-.route-alert {
-  animation: route-alert-visibility 28s linear infinite;
-  border-color: rgba(255, 98, 109, 0.52);
-  color: #ffc3c7;
-  left: 50%;
-  min-height: 2.7rem;
-  min-width: 9.75rem;
-  opacity: 0;
-  padding: 0.5rem 0.85rem;
-  pointer-events: none;
-  position: absolute;
-  top: calc(50% + 5.5rem);
-  transform: translateX(-50%) scale(0.94);
-  z-index: 2;
-}
-
-.route-alert span {
-  background: #ff626d;
-  border-radius: 999px;
-  box-shadow: 0 0 0.5rem rgba(255, 98, 109, 0.9);
-  height: 0.45rem;
-  width: 0.45rem;
-}
-
-@keyframes route-hub-failure {
-  0%, 63%, 78%, 100% { opacity: 0; transform: scale(0.96); }
-  67%, 73% { opacity: 1; transform: scale(1.04); }
-}
-
-@keyframes route-alert-visibility {
-  0%, 76%, 94%, 100% { opacity: 0; transform: translateX(-50%) scale(0.94); }
-  80%, 91% { opacity: 1; transform: translateX(-50%) scale(1); }
 }
 
 .route-benefits {
@@ -520,17 +514,39 @@ a {
   }
 
   .route-stage {
-    gap: 1rem;
+    align-content: space-between;
+    gap: 0;
     grid-template-columns: 1fr;
-    min-height: 0;
+    grid-template-rows: 3.25rem 7.5rem 3.25rem;
+    min-height: 24rem;
     padding: 2rem 1rem;
   }
 
-  .route-lines {
+  .route-lines-desktop {
     display: none;
   }
 
+  .route-lines-mobile {
+    display: block;
+    height: calc(100% - 4rem);
+    inset: 2rem 1rem;
+    width: calc(100% - 2rem);
+  }
+
+  .route-alert-overlay {
+    display: none;
+  }
+
+  .route-source {
+    align-self: start;
+  }
+
+  .route-hub {
+    align-self: center;
+  }
+
   .route-destinations {
+    align-self: end;
     gap: 0.75rem;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     width: 100%;
