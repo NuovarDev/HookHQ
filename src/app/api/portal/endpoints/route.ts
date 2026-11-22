@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { endpoints, endpointGroups, eventTypes, webhookAttempts } from "@/db/webhooks.schema";
 import { eq, and, inArray, gte, sql } from "drizzle-orm";
-import { authenticatePortalRequest } from "@/lib/portalAuth";
+import { authenticatePortalRequest, isEventTypeAllowed } from "@/lib/portalAuth";
 import { buildEndpointInsertValues } from "@/lib/publicApi/serializers";
 import { resolveDestinationConfig } from "@/lib/destinations/config";
 import { validateWebhookDestinationTemplates } from "@/lib/webhookTemplates";
@@ -193,6 +193,13 @@ export async function POST(request: NextRequest) {
         error: "Name and destination are required",
       },
       { status: 400 }
+    );
+  }
+
+  if (eventTypes?.some(eventType => !isEventTypeAllowed(eventType, payload.allowedEventTypes))) {
+    return NextResponse.json(
+      { error: "One or more event types are not permitted by this portal token" },
+      { status: 403 }
     );
   }
 

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { endpoints, endpointGroups, webhookAttempts, webhookMessages, eventTypes } from "@/db/webhooks.schema";
 import { eq, and, gte, sql, desc } from "drizzle-orm";
-import { authenticatePortalRequest } from "@/lib/portalAuth";
+import { authenticatePortalRequest, isEventTypeAllowed } from "@/lib/portalAuth";
 import { buildEndpointUpdateValues } from "@/lib/publicApi/serializers";
 import { invalidateEndpointCache, invalidateEndpointGroupCache } from "@/lib/cacheUtils";
 import { parseAutoDisableConfig, resolveDestinationConfig } from "@/lib/destinations/config";
@@ -315,6 +315,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       .limit(1);
     if (!group || !JSON.parse(group.endpointIds || "[]").includes(endpointId)) {
       return NextResponse.json({ error: "Endpoint not found in group" }, { status: 404 });
+    }
+    if (body.eventTypes?.some(eventType => !isEventTypeAllowed(eventType, authResult.payload.allowedEventTypes))) {
+      return NextResponse.json(
+        { error: "One or more event types are not permitted by this portal token" },
+        { status: 403 }
+      );
     }
     if (body.destination && (body.destinationType === "webhook" || endpoint.destinationType === "webhook")) {
       validateWebhookDestinationTemplates(body.destination);
