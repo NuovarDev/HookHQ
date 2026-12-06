@@ -38,6 +38,11 @@ type ResolvedEndpointTarget = {
   proxyGroupId?: string | null;
 };
 
+type ResolvedEndpointGroups = {
+  endpoints: ResolvedEndpointTarget[];
+  hasEmptyGroup: boolean;
+};
+
 export async function handleSendEventRequest({
   body,
   env,
@@ -121,8 +126,8 @@ export async function handleSendEventRequest({
   const idempotencyKey = request.headers.get("Idempotency-Key") ?? undefined;
   const serializedPayload = JSON.stringify(payload);
 
-  const resolvedEndpoints = internalDeliveryTargets
-    ? []
+  const resolvedEndpointGroups = internalDeliveryTargets
+    ? { endpoints: [], hasEmptyGroup: false }
     : await resolveEndpointGroups({
         endpointGroupIds,
         eventType,
@@ -143,7 +148,7 @@ export async function handleSendEventRequest({
     endpointTargets.set(endpointId, null);
   }
 
-  for (const target of resolvedEndpoints) {
+  for (const target of resolvedEndpointGroups.endpoints) {
     if (!endpointTargets.has(target.endpointId) || target.proxyGroupId) {
       endpointTargets.set(target.endpointId, target.proxyGroupId ?? null);
     }
@@ -152,6 +157,19 @@ export async function handleSendEventRequest({
   const allEndpointIds = [...endpointTargets.keys()];
 
   if (allEndpointIds.length === 0) {
+    // An enabled group with no members is a valid no-op destination. Acknowledge
+    // it without creating a message or queue entry, since there is nothing to
+    // deliver. Other unresolved destinations retain the existing error behavior.
+    if (resolvedEndpointGroups.hasEmptyGroup) {
+      return Response.json({
+        id: webhookId,
+        eventId,
+        eventType,
+        payload,
+        channels: [...endpointIds, ...endpointGroupIds],
+        timestamp: date.toISOString(),
+      });
+    }
     return Response.json({ error: "No endpoints found" }, { status: 400 });
   }
 
@@ -265,13 +283,14 @@ async function resolveEndpointGroups({
   eventType?: string;
   environmentId: string;
   env: CloudflareEnv;
-}): Promise<ResolvedEndpointTarget[]> {
+}): Promise<ResolvedEndpointGroups> {
   if (endpointGroupIds.length === 0) {
-    return [];
+    return { endpoints: [], hasEmptyGroup: false };
   }
 
   const db = await getDb(env);
   const resolvedEndpoints: ResolvedEndpointTarget[] = [];
+  let hasEmptyGroup = false;
 
   for (const groupId of endpointGroupIds) {
     const cacheEventTypeKey = eventType && eventType.trim() ? eventType : "*";
@@ -284,6 +303,22 @@ async function resolveEndpointGroups({
       resolvedEndpoints.push(
         ...parsed.map(item => (typeof item === "string" ? { endpointId: item, proxyGroupId: null } : item))
       );
+      // Cached empty results do not retain why the group resolved to no
+      // endpoints, so verify whether this is a valid empty group.
+      if (parsed.length === 0) {
+        const group = await db
+          .select({ endpointIds: endpointGroups.endpointIds })
+          .from(endpointGroups)
+          .where(
+            and(
+              eq(endpointGroups.id, groupId),
+              eq(endpointGroups.environmentId, environmentId),
+              eq(endpointGroups.isActive, true)
+            )
+          )
+          .limit(1);
+        hasEmptyGroup ||= Boolean(group[0] && JSON.parse(group[0].endpointIds).length === 0);
+      }
       continue;
     }
 
@@ -307,7 +342,13 @@ async function resolveEndpointGroups({
     const groupEndpointIds = JSON.parse(group[0].endpointIds);
     const groupEventTypes = parseEventSubscriptions(group[0].eventTypes);
 
-    if (groupEndpointIds.length === 0 || !matchesEventSubscription(groupEventTypes, eventType)) {
+    if (groupEndpointIds.length === 0) {
+      hasEmptyGroup = true;
+      await env.KV.put(cacheKey, JSON.stringify([]), { expirationTtl: 60 * 60 * 24 * 30 });
+      continue;
+    }
+
+    if (!matchesEventSubscription(groupEventTypes, eventType)) {
       await env.KV.put(cacheKey, JSON.stringify([]), { expirationTtl: 60 * 60 * 24 * 30 });
       continue;
     }
@@ -337,7 +378,7 @@ async function resolveEndpointGroups({
     resolvedEndpoints.push(...groupResolvedEndpoints);
   }
 
-  return resolvedEndpoints;
+  return { endpoints: resolvedEndpoints, hasEmptyGroup };
 }
 
 async function resolveDirectEndpoints({
